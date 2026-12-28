@@ -1,5 +1,6 @@
 """Bounded, in-memory caching for deterministic evaluation features."""
 
+import logging
 import operator
 
 import torch
@@ -34,6 +35,44 @@ class FeatureCache:
         self._features[key] = feature.detach().clone(
             memory_format=torch.contiguous_format)
         self.used_bytes += size
+
+
+def _auto_budget(device, required_bytes):
+    """Limit feature payloads using free memory on the actual evaluation GPU."""
+    if device.type != 'cuda':
+        return 0
+    free, _ = torch.cuda.mem_get_info(device)
+    # Leave at least 75% of free memory and at least 1 GiB for other work.
+    return max(0, min(required_bytes, free // 4, free - 2**30))
+
+
+class _AutoFeatureCache(FeatureCache):
+    """Size once on first use, after model setup, without an extra data pass."""
+
+    def __init__(self, num_examples):
+        super().__init__(0)
+        self.num_examples = num_examples
+        self.device = None
+
+    def put(self, key, feature):
+        if self.device is None:
+            self.device = feature.device
+            required = self.num_examples * feature.numel() * feature.element_size()
+            self.max_bytes = _auto_budget(self.device, required)
+            logging.getLogger(__name__).info(
+                "Evaluation cache on %s: %d bytes (estimated full size %d)",
+                self.device, self.max_bytes, required)
+        if feature.device != self.device or not self.max_bytes:
+            return
+        try:
+            super().put(key, feature)
+        except torch.cuda.OutOfMemoryError:
+            # The GPU may be shared. Only the optional storage copy can fail
+            # here, so release it and keep serving the original features.
+            self._features.clear()
+            self.used_bytes = self.max_bytes = 0
+            logging.getLogger(__name__).warning(
+                "Disabled the evaluation cache after a CUDA allocation failure")
 
 
 class CachedEvaluationDataset(torch.utils.data.Dataset):
@@ -73,12 +112,15 @@ class CachedEvaluationDataset(torch.utils.data.Dataset):
 
 
 def cache_evaluation_datasets(datasets, max_bytes):
-    """Wrap only val/test. A zero budget leaves the original datasets intact."""
-    cache = FeatureCache(max_bytes)
-    if not max_bytes:
-        return datasets
+    """Wrap val/test with a shared byte limit, 'auto' on CUDA, or 0 to disable."""
+    splits = [name for name in ('val', 'test') if name in datasets]
+    if max_bytes == 'auto':
+        cache = _AutoFeatureCache(sum(len(datasets[name]) for name in splits))
+    else:
+        cache = FeatureCache(max_bytes)
+        if not max_bytes:
+            return datasets
     result = dict(datasets)
-    for split in ("val", "test"):
-        if split in result:
-            result[split] = CachedEvaluationDataset(result[split], cache, split)
+    for split in splits:
+        result[split] = CachedEvaluationDataset(datasets[split], cache, split)
     return result

@@ -11,8 +11,10 @@ default_config = {
     'project_name': PROJECT_NAME,
     'dataset_name_v': DATASET_NAME_V,
     'batch_size': 32,
-    # Set a positive byte budget to cache deterministic validation/test features.
-    # The splits share the budget on the transform device. Zero disables caching.
+    # Validation and test share a feature cache. Set 0 to disable, a positive
+    # byte limit for a fixed budget, or 'auto' for CUDA (off on other devices).
+    # At first evaluation, 'auto' estimates both splits from the first feature
+    # size and uses at most 25% of free GPU memory, leaving at least 1 GiB.
     # This counts stored tensor data only, excluding temporary batches, Python
     # objects and device allocator overhead. Uncached items are computed normally.
     # The audio and transform settings must stay fixed for the duration of the run.
