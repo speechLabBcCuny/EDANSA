@@ -3,6 +3,7 @@
 """
 
 from pathlib import Path
+import numpy as np
 import torch
 import torch.nn as nn
 from torchvision import transforms
@@ -107,6 +108,36 @@ def get_transforms(config):
     return transform_compose, transform_compose_eval, batch_transforms
 
 
+def _preload_training_audio(X_train, config, data_by_reference=False,
+                            dtype=torch.float32):
+    """Optionally move only the training waveforms to CUDA, before augmentation."""
+    enabled = config.get('train_audio_on_gpu', False)
+    if not isinstance(enabled, bool):
+        raise TypeError('train_audio_on_gpu must be a bool')
+    if not enabled:
+        return X_train
+
+    if data_by_reference or not config.get('dataset_in_memory', True):
+        raise ValueError('train_audio_on_gpu requires dataset_in_memory=True')
+    if (isinstance(X_train, torch.utils.data.Dataset) or len(X_train) == 0
+            or config.get('RecordingsDataset', {}).get('active', False)):
+        raise ValueError('train_audio_on_gpu does not support RecordingsDataset')
+    device = config['device']
+    if device.type != 'cuda' or not torch.cuda.is_available():
+        raise ValueError('train_audio_on_gpu requires an available CUDA device')
+
+    try:
+        if isinstance(X_train, (torch.Tensor, np.ndarray)):
+            return torch.as_tensor(X_train, device=device, dtype=dtype)
+        # Preserve variable lengths without stacking a second full copy.
+        return [torch.as_tensor(x, device=device, dtype=dtype) for x in X_train]
+    except torch.cuda.OutOfMemoryError as exc:
+        raise torch.cuda.OutOfMemoryError(
+            'Not enough GPU memory for training audio. '
+            'Disable train_audio_on_gpu or use a GPU with more free memory.'
+        ) from exc
+
+
 def get_datasets(config,
                  X_train,
                  X_test,
@@ -118,6 +149,8 @@ def get_datasets(config,
                  non_associative_labels=None,
                  audio_dtype=torch.float32):
 
+    X_train = _preload_training_audio(X_train, config, data_by_reference,
+                                      dtype=audio_dtype)
     transform_compose, transform_compose_eval, batch_transforms = get_transforms(
         config)
 
@@ -349,6 +382,10 @@ def run_exp(wandb_logger_ins):
                                   data_by_reference=DATA_BY_REFERENCE,
                                   non_associative_labels=non_associative_labels,
                                   audio_dtype=config['audio_dtype'])
+    if config.get('train_audio_on_gpu', False):
+        # Audio objects and x_data retain CPU references after splitting.
+        # Release those references once the training dataset owns GPU samples.
+        del audio_dataset, x_data, X_train
 
     model, optimizer, dataloaders, metrics, criterion = get_run_parts(
         config, sound_datasets)
