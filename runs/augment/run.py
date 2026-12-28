@@ -12,6 +12,7 @@ from ignite.contrib.handlers import wandb_logger
 
 import runconfigs
 from edansa import runutils, datasets, modelarchs, runargs, weather
+from edansa.evaluation_cache import cache_evaluation_datasets
 import edansa.preparedataset
 from edansa.dataimport import RecordingsDataset, RecordingsDatasetSSL
 import edansa.metrics
@@ -190,7 +191,8 @@ def get_datasets(config,
     )
     runutils.print_dataset_sizes(sound_datasets, y_train, y_test, y_val)
 
-    return sound_datasets
+    return cache_evaluation_datasets(
+        sound_datasets, config.get('eval_feature_cache_max_bytes', 0))
 
 
 def get_run_parts(config, sound_datasets):

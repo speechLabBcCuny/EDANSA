@@ -11,6 +11,12 @@ default_config = {
     'project_name': PROJECT_NAME,
     'dataset_name_v': DATASET_NAME_V,
     'batch_size': 32,
+    # Set a positive byte budget to cache deterministic validation/test features.
+    # The splits share the budget on the transform device. Zero disables caching.
+    # This counts stored tensor data only, excluding temporary batches, Python
+    # objects and device allocator overhead. Uncached items are computed normally.
+    # The audio and transform settings must stay fixed for the duration of the run.
+    'eval_feature_cache_max_bytes': 0,
     'epochs': 500,
     'patience': -1,
     'learning_rate': 1e-3,  # default 1e-3,
