@@ -301,9 +301,17 @@ def compute_metrics(engine,
                     evaluators,
                     metrics,
                     checkpoints_dir,
-                    taxo_names=None):
+                    taxo_names=None,
+                    test_eval_at_end_only=False):
+    active_evaluators = {}
     for name, evaluator in evaluators.items():
+        # Validation runs first and can request early stopping in this epoch.
+        if (name == 'test' and test_eval_at_end_only
+                and engine.state.epoch < engine.state.max_epochs
+                and not engine.should_terminate):
+            continue
         evaluator.run(dataloaders[name])
+        active_evaluators[name] = evaluator
 
     # save predictions and targets if valudation loss is the best
     best_val_loss = best_values['val']['loss']['raw']['value']
@@ -312,17 +320,18 @@ def compute_metrics(engine,
     else:
         if best_val_loss > evaluators['val'].state.metrics['loss']:
             best_val_loss = evaluators['val'].state.metrics['loss']
-            save_best_predictions_and_targets(engine, taxo_names, evaluators,
+            save_best_predictions_and_targets(engine, taxo_names,
+                                              active_evaluators,
                                               checkpoints_dir)
 
-    print_metrics(evaluators)
+    print_metrics(active_evaluators)
     for metric in metrics:
         # (evaluators, trainer_state_iteration, current_epoch,
         #   best_epoch, taxo_names, best_ROC_AUC)
         if metric == 'loss':
             continue
         log_metric_stats(
-            evaluators,
+            active_evaluators,
             wandb_logger_ins,
             taxo_names,
             engine.state.iteration,
@@ -368,6 +377,9 @@ def run(model,
     trainer.logger = setup_logger('Trainer')
     training_with_rawrecordings = config.get('RecordingsDataset',
                                              {}).get('active', False)
+    test_eval_at_end_only = config.get('test_eval_at_end_only', False)
+    if not isinstance(test_eval_at_end_only, bool):
+        raise TypeError('test_eval_at_end_only must be a bool')
     eval_names = ['val']
     if not training_with_rawrecordings:
         eval_names.append('train')
@@ -444,6 +456,7 @@ def run(model,
         taxo_names=taxo_names,
         checkpoints_dir=predictions_dir,
         metrics=metrics,
+        test_eval_at_end_only=test_eval_at_end_only,
     )
 
     wandb_logger_ins.attach_output_handler(
