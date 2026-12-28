@@ -37,6 +37,9 @@ default_config = {
         'mix_channels': False,
         'mix_channels_coeff': 0.3
     },
+    # Probability of applying both SpecAugment masks to each training sample.
+    # Set to 0 to disable masking while leaving the augmenter configured.
+    'spec_augment_probability': 1.0,
     'arch': {
         'feature_method': 'logmel',  # 'logmel', 'mfcc', 'spectrogram'
         'intermediate_pool_type': 'max',  # avg+max | avg | max | 

@@ -56,3 +56,20 @@ def test_resume_keeps_run_id_and_typed_settings(runner, monkeypatch, tmp_path):
 def test_invalid_serialized_dtype_is_rejected(runner):
     with pytest.raises(ValueError, match='Invalid audio_dtype'):
         runner._training_config({'device': 'cpu', 'audio_dtype': 'torch.zeros'})
+
+
+def test_spec_augment_probability_only_affects_training(runner):
+    config = dict(runner.runconfigs.default_config, device=torch.device('cpu'))
+    assert config['spec_augment_probability'] == 1.0
+    config['spec_augment_probability'] = 0.375
+    train, evaluate, _ = runner.get_transforms(config)
+    mask = train.transforms[-1]
+    assert isinstance(mask, runner.modelarchs.SpecAugmentation)
+    assert mask.probability == 0.375
+    assert (mask.freq_dropper.dim, mask.freq_dropper.drop_width) == (1, 8)
+    assert (mask.time_dropper.dim, mask.time_dropper.drop_width) == (2, 64)
+    assert train.transforms[:-1] == evaluate.transforms
+
+    config['augmentations'] = dict(config['augmentations'], spec_augmenter=False)
+    train, evaluate, _ = runner.get_transforms(config)
+    assert train.transforms == evaluate.transforms
