@@ -133,6 +133,58 @@ class F1_Score_with_Optimal_Threshold(EpochMetric):
         Returns:
             numpy.ndarray: F1 score for each class of shape (num_classes,).
         """
+        y_true = y_targets.numpy()
+        logits = y_preds.numpy()
+        if (y_true.shape != logits.shape or y_true.ndim not in (1, 2)
+                or not y_true.size or logits.dtype not in (np.float32, np.float64)
+                or not np.all((y_true == 0) | (y_true == 1))):
+            return self._compute_thresholds_reference(y_preds, y_targets)
+
+        probs = sigmoid(logits)
+        if y_true.ndim == 1:
+            y_true = y_true.reshape(-1, 1)
+            probs = probs.reshape(-1, 1)
+
+        # The original loop compares an array to each scalar threshold. NumPy
+        # versions differ in scalar promotion, so group by the actual promoted
+        # dtype before searching. This also preserves float32 boundary decisions.
+        groups = {}
+        try:
+            for threshold in self.thresholds:
+                dtype = np.result_type(probs, threshold)
+                if dtype.kind != 'f' or not np.isfinite(threshold):
+                    return self._compute_thresholds_reference(y_preds, y_targets)
+                groups.setdefault(dtype, []).append(threshold)
+        except (TypeError, ValueError):
+            return self._compute_thresholds_reference(y_preds, y_targets)
+        if not groups:
+            return self._compute_thresholds_reference(y_preds, y_targets)
+
+        result = np.zeros(y_true.shape[1], dtype=np.float64)
+        for col in range(y_true.shape[1]):
+            y = y_true[:, col] == 1
+            p = probs[:, col]
+            valid = ~np.isnan(p)
+            order = np.argsort(p[valid], kind='stable')
+            sorted_p = p[valid][order]
+            prefix = np.concatenate(([0], np.cumsum(y[valid][order], dtype=np.int64)))
+            positives = np.count_nonzero(y)
+            for dtype, thresholds in groups.items():
+                starts = np.searchsorted(sorted_p.astype(dtype, copy=False),
+                                         np.asarray(thresholds, dtype=dtype),
+                                         side='left')
+                tp = (prefix[-1] - prefix[starts]).astype(np.float64)
+                predicted = (len(sorted_p) - starts).astype(np.float64)
+                # Binary F1 = 2 TP / (actual positives + predicted positives).
+                # As in sklearn's default scoring, an empty union scores zero.
+                denom = positives + predicted
+                scores = np.divide(2 * tp, denom, out=np.zeros_like(tp),
+                                   where=denom != 0)
+                result[col] = max(result[col], scores.max())
+        return result
+
+    def _compute_thresholds_reference(self, y_preds, y_targets):
+        """Retain the sklearn path for inputs outside the binary fast path."""
         try:
             from sklearn.metrics import f1_score
         except ImportError as exc:
