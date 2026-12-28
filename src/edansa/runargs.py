@@ -38,6 +38,14 @@ def get_parser():
     parser.add_argument('--checkpoint_every_Nth_epoch',
                         type=int,
                         help='checkpoint every Nth epoch')
+    parser.add_argument(
+        '--test_eval_at_end_only',
+        nargs='?',
+        const=True,
+        type=str2bool,
+        default=None,
+        help=('evaluate test only on final weights. This changes evaluation '
+              'timing and may change random-number consumption'))
     parser.add_argument('--weight_decay', type=float, help='weight decay')
     parser.add_argument('--run-name', type=str, help='Name of the WandB run')
     parser.add_argument('--dataset_csv_path', type=str, help='dataset csv path')

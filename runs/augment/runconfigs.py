@@ -20,6 +20,9 @@ default_config = {
     'checkpointfile_2resume': '',  # full path
     'checkpoint_every_Nth_epoch': 100,
     'checkpoint_metric': 'val_f1_min',  # 'val_AUC_min', 'val_loss'
+    # If enabled, evaluate test only on final weights. This changes evaluation
+    # timing and can change random-number consumption between epochs.
+    'test_eval_at_end_only': False,
     'augmentations': {  # augmentation params
         'spec_augmenter': True,
         'random_mergev2': True,
