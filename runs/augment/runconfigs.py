@@ -12,6 +12,9 @@ default_config = {
     'dataset_name_v': DATASET_NAME_V,
     'batch_size': 32,
     'epochs': 500,
+    # Evaluate the augmented training set on every Nth epoch. Skipped
+    # evaluations change the random-number and sampler state progression.
+    'train_eval_every_n_epochs': 1,
     'patience': -1,
     'learning_rate': 1e-3,  # default 1e-3,
     'weight_decay': 1e-2,  # pytorch default 1e-2,

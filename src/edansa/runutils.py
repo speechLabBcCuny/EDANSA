@@ -336,6 +336,14 @@ def compute_metrics(engine,
                          step=engine.state.iteration)
 
 
+def _train_eval_every_n_epochs(config):
+    """Old configurations evaluate the training set every epoch."""
+    interval = config.get('train_eval_every_n_epochs', 1)
+    if isinstance(interval, bool) or not isinstance(interval, int) or interval < 1:
+        raise ValueError('train_eval_every_n_epochs must be a positive integer')
+    return interval
+
+
 def run(model,
         dataloaders,
         optimizer,
@@ -350,6 +358,8 @@ def run(model,
         taxo_names=None):
 
     del run_name
+
+    train_eval_every_n_epochs = _train_eval_every_n_epochs(config)
 
     trainer = create_supervised_trainer(model,
                                         optimizer,
@@ -418,10 +428,16 @@ def run(model,
         predictions_dir = Path(checkpoints_dir) / config['run_id']
         predictions_dir.mkdir(parents=True, exist_ok=True)
 
+    def compute_epoch_metrics(engine, **kwargs):
+        active = evaluators
+        if engine.state.epoch % train_eval_every_n_epochs:
+            active = {name: ev for name, ev in evaluators.items()
+                      if name != 'train'}
+        compute_metrics(engine, evaluators=active, **kwargs)
+
     trainer.add_event_handler(
         Events.EPOCH_COMPLETED,
-        compute_metrics,
-        evaluators=evaluators,
+        compute_epoch_metrics,
         dataloaders=dataloaders,
         wandb_logger_ins=wandb_logger_ins,
         best_values=best_values,
