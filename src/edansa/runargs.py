@@ -61,6 +61,14 @@ def get_parser():
                         type=str2bool,
                         help='dataset in memory',
                         default=None)
+    parser.add_argument(
+        '--train_audio_on_gpu',
+        nargs='?',
+        const=True,
+        type=str2bool,
+        default=None,
+        help=('preload in-memory training waveforms on the configured CUDA '
+              'device (default: false)'))
     parser.add_argument('--wandb_mode',
                         type=str,
                         help='wandb mode',

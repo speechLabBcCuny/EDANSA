@@ -56,6 +56,9 @@ default_config['load_clipping'] = True
 #   we get 5 samples and 4 seconds is ignored
 default_config['sample_length_limit'] = 2
 default_config['dataset_in_memory'] = True
+# Keep the in-memory training waveforms on the configured CUDA device. This
+# uses roughly 13.3 GiB for the published EDANSA training split in float32.
+default_config['train_audio_on_gpu'] = False
 default_config['sampling_rate'] = 48000
 
 default_config['channels'] = 1
