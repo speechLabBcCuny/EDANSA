@@ -20,7 +20,7 @@ from ignite.handlers import (ModelCheckpoint, EarlyStopping,
 from ignite.utils import setup_logger
 
 import torch
-import wandb
+from wandb.sdk.lib import runid
 
 
 def activated_output_transform(output):
@@ -412,6 +412,12 @@ def run(model,
             config=config,
         )
 
+    # Disabled W&B runs can report a files directory that was never created.
+    predictions_dir = wandb_logger_ins.run.dir
+    if wandb_logger_ins.run.settings.mode == 'disabled' and checkpoints_dir is not None:
+        predictions_dir = Path(checkpoints_dir) / config['run_id']
+        predictions_dir.mkdir(parents=True, exist_ok=True)
+
     trainer.add_event_handler(
         Events.EPOCH_COMPLETED,
         compute_metrics,
@@ -420,7 +426,7 @@ def run(model,
         wandb_logger_ins=wandb_logger_ins,
         best_values=best_values,
         taxo_names=taxo_names,
-        checkpoints_dir=wandb_logger_ins.run.dir,
+        checkpoints_dir=predictions_dir,
         metrics=metrics,
     )
 
@@ -690,7 +696,7 @@ def setup(config):
     # config = wandb.config # type: ignore
 
     if run_id_2resume == '':
-        run_id = wandb.util.generate_id()  # type: ignore
+        run_id = runid.generate_id()
     else:
         run_id = run_id_2resume
         print(f'run id found to be RESUMED!: {run_id}')

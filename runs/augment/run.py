@@ -212,7 +212,7 @@ def get_run_parts(config, sound_datasets):
             model_id = config['fine_tune']['run_id'] + '-V1'
             model_path = config['fine_tune']['model_path']
             freeze_backbone = config['fine_tune']['freeze_backbone']
-            gpu = config['device'].replace('cuda:', '').replace('cpu', '')
+            gpu = str(config['device']).replace('cuda:', '').replace('cpu', '')
             clipping_path = ''
             file_database = ''
             files_metadata = ''
@@ -278,9 +278,23 @@ def get_run_parts(config, sound_datasets):
     return model, optimizer, dataloaders, metrics, criterion
 
 
-def run_exp(wandb_logger_ins):
+def _training_config(logged_config):
+    # W&B serializes torch objects to strings. Keep sweep overrides and
+    # restore the types expected by the datasets without changing the log.
+    config = dict(logged_config)
+    config['device'] = torch.device(config['device'])
+    dtype = config['audio_dtype']
+    if isinstance(dtype, str):
+        name = dtype[6:] if dtype.startswith('torch.') else dtype
+        dtype = getattr(torch, name, None)
+        if not isinstance(dtype, torch.dtype):
+            raise ValueError(f"Invalid audio_dtype: {config['audio_dtype']}")
+        config['audio_dtype'] = dtype
+    return config
 
-    config = wandb_logger_ins.config
+
+def run_exp(wandb_logger_ins):
+    config = _training_config(wandb_logger_ins.config)
 
     print('Preparing Dataset.')
     dataset_in_memory = config['dataset_in_memory']
