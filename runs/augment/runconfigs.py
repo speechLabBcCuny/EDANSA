@@ -12,6 +12,8 @@ default_config = {
     'dataset_name_v': DATASET_NAME_V,
     'batch_size': 32,
     'epochs': 500,
+    # Train with FP32, or opt into CUDA BF16 autocast for model forward passes.
+    'training_precision': 'fp32',
     # Evaluate the augmented training set on every Nth epoch. Skipped
     # evaluations change the random-number and sampler state progression.
     'train_eval_every_n_epochs': 1,

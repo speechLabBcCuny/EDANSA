@@ -353,6 +353,30 @@ def _train_eval_every_n_epochs(config):
     return interval
 
 
+def _training_precision(config, device):
+    """Validate and return the optional mixed-precision training mode."""
+    precision = config.get('training_precision', 'fp32')
+    if precision not in ('fp32', 'bf16'):
+        raise ValueError("training_precision must be 'fp32' or 'bf16'")
+    if precision == 'bf16':
+        if device.type != 'cuda' or not torch.cuda.is_available():
+            raise ValueError('training_precision=bf16 requires a CUDA device')
+        with torch.cuda.device(device):
+            supported = torch.cuda.is_bf16_supported(including_emulation=False)
+        if not supported:
+            capability = torch.cuda.get_device_capability(device)
+            raise RuntimeError(
+                'training_precision=bf16 requires native BF16 support on '
+                f'{device} (compute capability {capability})')
+    return precision
+
+
+def _bf16_model_fn(model, inputs):
+    """Run only the training model forward pass under CUDA BF16 autocast."""
+    with torch.autocast(device_type='cuda', dtype=torch.bfloat16):
+        return model(inputs).float()
+
+
 def run(model,
         dataloaders,
         optimizer,
@@ -369,11 +393,16 @@ def run(model,
     del run_name
 
     train_eval_every_n_epochs = _train_eval_every_n_epochs(config)
+    training_precision = _training_precision(config, device)
 
+    trainer_kwargs = {}
+    if training_precision == 'bf16':
+        trainer_kwargs['model_fn'] = _bf16_model_fn
     trainer = create_supervised_trainer(model,
                                         optimizer,
                                         criterion,
-                                        device=device)
+                                        device=device,
+                                        **trainer_kwargs)
     trainer.logger = setup_logger('Trainer')
     training_with_rawrecordings = config.get('RecordingsDataset',
                                              {}).get('active', False)

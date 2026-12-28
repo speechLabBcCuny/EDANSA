@@ -27,6 +27,10 @@ def get_parser():
     parser.add_argument('--batch_size', type=int, help='batch size')
     parser.add_argument('--epochs', type=int, help='number of epochs')
     parser.add_argument(
+        '--training_precision',
+        choices=['fp32', 'bf16'],
+        help='training forward precision (default: fp32)')
+    parser.add_argument(
         '--train_eval_every_n_epochs',
         type=int,
         help='evaluate the training set every Nth epoch (default: 1)')
