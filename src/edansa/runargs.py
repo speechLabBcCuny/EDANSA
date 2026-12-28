@@ -2,6 +2,7 @@
 """
 
 import argparse
+import math
 
 
 def str2bool(v):
@@ -15,6 +16,19 @@ def str2bool(v):
         raise argparse.ArgumentTypeError('Boolean value expected.')
 
 
+def probability(v):
+    """Parse a finite probability in the inclusive range [0, 1]."""
+    try:
+        value = float(v)
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(
+            'probability must be a number between 0 and 1') from exc
+    if not math.isfinite(value) or not 0.0 <= value <= 1.0:
+        raise argparse.ArgumentTypeError(
+            'probability must be finite and between 0 and 1')
+    return value
+
+
 def get_parser():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -26,6 +40,11 @@ def get_parser():
     parser.add_argument('--dataset_name_v', type=str, help='dataset name')
     parser.add_argument('--batch_size', type=int, help='batch size')
     parser.add_argument('--epochs', type=int, help='number of epochs')
+    parser.add_argument(
+        '--spec_augment_probability',
+        type=probability,
+        help=('probability of applying both SpecAugment masks per training '
+              'sample (default: 1.0)'))
     parser.add_argument(
         '--training_precision',
         choices=['fp32', 'bf16'],

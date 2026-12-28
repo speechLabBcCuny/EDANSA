@@ -83,7 +83,10 @@ def get_transforms(config):
         spec_augmenter = modelarchs.SpecAugmentation(time_drop_width=64,
                                                      time_stripes_num=2,
                                                      freq_drop_width=8,
-                                                     freq_stripes_num=2)
+                                                     freq_stripes_num=2,
+                                                     probability=config.get(
+                                                         'spec_augment_probability',
+                                                         1.0))
 
         transformers.append(spec_augmenter)  # type: ignore
 

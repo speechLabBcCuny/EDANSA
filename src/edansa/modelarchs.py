@@ -112,39 +112,41 @@ class DropStripes(object):
         self.stripes_num = stripes_num
 
     def __call__(self, input):
-        """input: x -> ( channels, time_steps, freq_bins)"""
+        """Apply stripes to ``x`` and preserve an optional ``(x, y)`` pair.
+
+        The feature tensors produced by :class:`WaveToTensor` have shape
+        ``(channels, frequency, time)``.  ``dim`` therefore refers to the
+        second or third tensor dimension, as documented by ``__init__``.
+        """
 
         x, y = input if isinstance(input, tuple) else (input, None)
 
         assert x.ndimension() == 3
 
-        # batch_size = input.shape[0]
-        total_width = x.shape[self.dim]
+        self.transform_slice(x, x.shape[self.dim])
 
-        # for n in range(batch_size):
-        self.transform_slice(x, total_width)
-
-        out = x, y if isinstance(input, tuple) else x
-        return out
+        if isinstance(input, tuple):
+            return x, y
+        return x
 
     def transform_slice(self, e, total_width):
-        """e: (channels, time_steps, freq_bins)"""
+        """e: (channels, frequency, time)"""
 
         for _ in range(self.stripes_num):
             distance = torch.randint(low=0, high=self.drop_width, size=(1,))[0]
             bgn = torch.randint(low=0, high=total_width - distance,
                                 size=(1,))[0]
 
-            if self.dim == 2:
+            if self.dim == 1:
                 e[:, bgn:bgn + distance, :] = 0
-            elif self.dim == 3:
+            elif self.dim == 2:
                 e[:, :, bgn:bgn + distance] = 0
 
 
 class SpecAugmentation(object):
 
     def __init__(self, time_drop_width, time_stripes_num, freq_drop_width,
-                 freq_stripes_num):
+                 freq_stripes_num, probability=1.0):
         """Spec augmetation. 
         [ref] Park, D.S., Chan, W., Zhang, Y., Chiu, C.C., Zoph, B., Cubuk, E.D. 
         and Le, Q.V., 2019. Specaugment: A simple data augmentation method 
@@ -154,21 +156,42 @@ class SpecAugmentation(object):
           time_stripes_num: int
           freq_drop_width: int
           freq_stripes_num: int
+          probability: probability of applying both masking operations to a
+            sample.  ``1.0`` preserves the historical always-on behavior.
         """
 
         super(SpecAugmentation, self).__init__()
 
-        self.freq_dropper = DropStripes(dim=2,
-                                        drop_width=time_drop_width,
-                                        stripes_num=time_stripes_num)
+        if isinstance(probability, bool) or not isinstance(probability,
+                                                           (int, float)):
+            raise TypeError('SpecAugmentation probability must be a number')
+        if not 0.0 <= probability <= 1.0:
+            raise ValueError(
+                'SpecAugmentation probability must be finite and between 0 and 1'
+            )
 
-        self.time_dropper = DropStripes(dim=1,
+        self.probability = float(probability)
+
+        # Feature tensors are (channels, frequency, time).  Apply frequency
+        # masking first, then time masking, so each axis uses its own width.
+        self.freq_dropper = DropStripes(dim=1,
                                         drop_width=freq_drop_width,
                                         stripes_num=freq_stripes_num)
 
+        self.time_dropper = DropStripes(dim=2,
+                                        drop_width=time_drop_width,
+                                        stripes_num=time_stripes_num)
+
     def __call__(self, input):
-        x = self.time_dropper(input)
-        x = self.freq_dropper(x)
+        # Endpoint probabilities avoid consuming a random number.  This keeps
+        # the default path reproducible with the previous always-on behavior.
+        if self.probability == 0.0:
+            return input
+        if self.probability < 1.0 and torch.rand(()) >= self.probability:
+            return input
+
+        x = self.freq_dropper(input)
+        x = self.time_dropper(x)
         return x
 
 
