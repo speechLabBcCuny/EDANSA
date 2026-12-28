@@ -51,6 +51,7 @@ default_config['dataset_in_memory'] = True
 default_config['sampling_rate'] = 48000
 
 default_config['channels'] = 1
+default_config['mono'] = True
 default_config['exp_dir'] = ('./')
 default_config['excerpt_length'] = 10
 default_config['max_mel_len'] = 938  # old 850
