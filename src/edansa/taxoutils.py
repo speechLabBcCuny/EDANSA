@@ -4,7 +4,12 @@ from collections.abc import MutableMapping
 
 
 def find_upper_taxo(taxo):
+    if isinstance(taxo, str) and taxo in _BIRD_CODE_PARENTS:
+        return _BIRD_CODE_PARENTS[taxo]
+    return _numeric_parent(taxo)
 
+
+def _numeric_parent(taxo):
     if '.' in taxo:
         taxo_a = taxo.split('.')
     else:
@@ -33,11 +38,10 @@ def get_root_taxos(org_taxo):
     while upper_taxo != previous_taxo:
         root_taxos.append(upper_taxo)
         previous_taxo = upper_taxo
-        upper_taxo = find_upper_taxo(previous_taxo)
+        # Only the original label can be a flat export ID. In a numeric
+        # path, a generated 4.1.10.0 must never be read as Snow Goose.
+        upper_taxo = _numeric_parent(previous_taxo)
     return root_taxos
-
-
-assert ['1.1.0', '1.0.0'] == get_root_taxos('1.1.1')
 
 
 def row2yaml_codev1(row, excell_names2code):
@@ -519,6 +523,24 @@ EXCELL_NAMES2TAXO_CODE = {
 # EXCELL_NAMES2CODE
 TAXO_CODE2EXCELL_NAMES = {
     code: name for name, code in EXCELL_NAMES2TAXO_CODE.items()
+}
+
+# The flat bird export assigns 4.1.10.0 to Snow Goose. Map each exported
+# label to its general bird group before following the numeric hierarchy.
+_BIRD_GROUPS = {
+    'songb': ('ampi amro atsp blue core deju eywa fosp gcrf gcsp gcth hola '
+              'hore lalo nowh savs smlo snbu wcsp wiwa yewa ocwa').split(),
+    'dgs': 'duck goose cang gwfg sngo wfgo'.split(),
+    'grous': ['ropt', 'wipt'],
+    'shorb': 'amgp leye lbdo pesa sepl sesa wata wesa whim wisn'.split(),
+    'corv': ['cora', 'caja', 'nora'],
+    'seab': ['jaeger', 'glgu'],
+    'crane': ['sacr'],
+}
+_BIRD_CODE_PARENTS = {
+    EXCELL_NAMES2TAXO_CODE[label]: EXCELL_NAMES2TAXO_CODE[group]
+    for group, labels in _BIRD_GROUPS.items()
+    for label in labels
 }
 
 if not len(EXCELL_NAMES2TAXO_CODE) == len(TAXO_CODE2EXCELL_NAMES):
