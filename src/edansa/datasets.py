@@ -525,6 +525,12 @@ class AugmentingAudioDataset(Dataset):
                                                            silence_index,
                                                            prob=0.5)
 
+            # Keep the coin draw for reproducibility. If both inputs have
+            # Sil and their union has no other label, the mix is still Sil.
+            if (left_y[silence_index] == 1 and right_y[silence_index] == 1
+                    and y_merged.sum() == 1):
+                return x_merged, y_merged
+
             # Check if the *resulting* y IS silence
             is_only_silence = (y_merged_modified[silence_index]
                                == 1) and (torch.sum(y_merged_modified) == 1)
