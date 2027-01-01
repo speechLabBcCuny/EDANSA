@@ -1,0 +1,55 @@
+name: EDANSA tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python 3.11 / CPU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      WANDB_MODE: disabled
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements_cpu.txt
+            setup.py
+            pyproject.toml
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu \
+            torch==2.6.0 torchaudio==2.6.0 torchvision==0.21.0
+          python -m pip install -r requirements_cpu.txt soundfile
+          python -m pip check
+      - name: Verify and extract developer test fixtures
+        env:
+          ASSET_URL: https://github.com/speechLabBcCuny/EDANSA/releases/download/dev-test-data-v1.0/edansa-test-assets-pack-v1.zip
+          ASSET_SHA256: 589aa9ce1d07dc85cec13e48151989a396c3f77ce87dda385b1fe5f998d7b959
+        run: |
+          archive="$RUNNER_TEMP/edansa-test-assets.zip"
+          assets=src/edansa/tests/assets
+          curl --fail --location --retry 3 --output "$archive" "$ASSET_URL"
+          echo "$ASSET_SHA256  $archive" | sha256sum --check
+          unzip -q "$archive" -d "$assets"
+          test -d "$assets/audio"
+          test -d "$assets/31m2plxv-V1/model_info"
+          touch "$assets/.download_complete"
+      - name: Run full test suite
+        run: python -m pytest -q -ra -o log_cli=false
